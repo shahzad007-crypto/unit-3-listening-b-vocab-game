@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Flip Game</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React and ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel to compile JSX in the browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        .perspective-1000 { perspective: 1000px; }
+        .preserve-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        
+        /* Custom scrollbar for better look */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback } = React;
+
+        // Reliable Inline SVG Icon Component
+        const Icon = ({ name, className = "", size = 24 }) => {
+            const icons = {
+                Trophy: <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-2.34M12 2v12.66" />,
+                RefreshCw: (
+                    <>
+                        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                        <path d="M21 3v5h-5" />
+                        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                        <path d="M8 16H3v5" />
+                    </>
+                ),
+                CheckCircle2: (
+                    <>
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="m9 12 2 2 4-4" />
+                    </>
+                ),
+                Zap: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+                AlertCircle: (
+                    <>
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" x2="12" y1="8" y2="12" />
+                        <line x1="12" x2="12.01" y1="16" y2="16" />
+                    </>
+                ),
+                Star: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            };
+
+            return (
+                <svg
+                    width={size}
+                    height={size}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={className}
+                >
+                    {icons[name] || null}
+                </svg>
+            );
+        };
+
+        const WORD_DATA = [
+            { word: 'frontier', clues: [{ text: 'Border', type: 'synonym' }, { text: 'Interior', type: 'antonym' }, { text: 'Boundary', type: 'synonym' }] },
+            { word: 'colonize', clues: [{ text: 'Settle', type: 'synonym' }, { text: 'Abandon', type: 'antonym' }, { text: 'Populate', type: 'synonym' }] },
+            { word: 'overview', clues: [{ text: 'Summary', type: 'synonym' }, { text: 'Detail', type: 'antonym' }, { text: 'Outline', type: 'synonym' }] },
+            { word: 'relocate', clues: [{ text: 'Move', type: 'synonym' }, { text: 'Stay', type: 'antonym' }, { text: 'Shift', type: 'synonym' }] },
+            { word: 'encounter', clues: [{ text: 'Meet', type: 'synonym' }, { text: 'Avoid', type: 'antonym' }, { text: 'Confront', type: 'synonym' }] },
+            { word: 'survive', clues: [{ text: 'Endure', type: 'synonym' }, { text: 'Perish', type: 'antonym' }, { text: 'Outlast', type: 'synonym' }] },
+            { word: 'habitat', clues: [{ text: 'Environment', type: 'synonym' }, { text: 'Void', type: 'antonym' }, { text: 'Home', type: 'synonym' }] },
+            { word: 'prospect', clues: [{ text: 'Possibility', type: 'synonym' }, { text: 'Hopelessness', type: 'antonym' }, { text: 'Outlook', type: 'synonym' }] },
+            { word: 'solar', clues: [{ text: 'Sun-powered', type: 'synonym' }, { text: 'Lunar', type: 'antonym' }, { text: 'Radiant', type: 'synonym' }] },
+            { word: 'aspect', clues: [{ text: 'Feature', type: 'synonym' }, { text: 'Whole', type: 'antonym' }, { text: 'Side', type: 'synonym' }] },
+        ];
+
+        function App() {
+            const [cards, setCards] = useState([]);
+            const [score, setScore] = useState(0);
+            const [activeCardId, setActiveCardId] = useState(null);
+            const [userInput, setUserInput] = useState('');
+            const [feedback, setFeedback] = useState(null);
+
+            const initGame = useCallback(() => {
+                const shuffled = [...WORD_DATA]
+                    .sort(() => Math.random() - 0.5)
+                    .map((item, index) => ({
+                        ...item,
+                        id: index,
+                        clueIndex: 0,
+                        flipped: false,
+                        solved: false,
+                    }));
+                setCards(shuffled);
+                setScore(0);
+                setFeedback(null);
+                setActiveCardId(null);
+                setUserInput('');
+            }, []);
+
+            useEffect(() => {
+                initGame();
+            }, [initGame]);
+
+            const handleFlip = (id) => {
+                if (feedback || cards[id].solved) return;
+                setActiveCardId(id);
+                setUserInput('');
+                setCards(prev => prev.map(c => c.id === id ? { ...c, flipped: true } : c));
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (feedback) return;
+                
+                const currentCard = cards[activeCardId];
+                const isCorrect = userInput.toLowerCase().trim() === currentCard.word.toLowerCase();
+
+                if (isCorrect) {
+                    setScore(s => s + 100);
+                    setFeedback({ type: 'success', message: 'Perfect! +100 Points' });
+                    setCards(prev => prev.map(c => 
+                        c.id === activeCardId ? { ...c, solved: true, flipped: true } : c
+                    ));
+                    
+                    setTimeout(() => {
+                        setFeedback(null);
+                        setActiveCardId(null);
+                    }, 1500);
+                } else {
+                    setScore(s => Math.max(0, s - 25));
+                    setFeedback({ type: 'error', message: 'Wrong! Try the next challenge clue. -25 Points' });
+                    
+                    setTimeout(() => {
+                        setCards(prev => prev.map(c => {
+                            if (c.id === activeCardId) {
+                                const nextClue = (c.clueIndex + 1) % c.clues.length;
+                                return { ...c, clueIndex: nextClue, flipped: false };
+                            }
+                            return c;
+                        }));
+                        setFeedback(null);
+                        setActiveCardId(null);
+                        setUserInput('');
+                    }, 2000);
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-900 text-white p-4 font-sans select-none">
+                    <div className="max-w-4xl mx-auto">
+                        <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-xl">
+                            <div className="flex items-center gap-4">
+                                <div className="bg-amber-500 p-3 rounded-xl text-slate-900 shadow-lg shadow-amber-500/20">
+                                    <Icon name="Trophy" size={28} />
+                                </div>
+                                <div>
+                                    <h1 className="text-2xl font-black tracking-tight uppercase leading-none">Word Flip</h1>
+                                    <p className="text-slate-400 text-sm font-medium mt-1">Vocabulary Master Challenge</p>
+                                </div>
+                            </div>
+                            
+                            <div className="flex items-center gap-8">
+                                <div className="text-center">
+                                    <p className="text-[10px] text-slate-500 uppercase font-black tracking-[0.2em] mb-1">Score</p>
+                                    <div className="text-4xl font-black text-amber-400 tabular-nums drop-shadow-sm">{score}</div>
+                                </div>
+                                <button 
+                                    onClick={initGame}
+                                    className="p-3 bg-slate-700/50 hover:bg-slate-700 rounded-xl transition-all border border-slate-600 active:scale-95"
+                                    title="Restart Game"
+                                >
+                                    <Icon name="RefreshCw" size={22} className="text-slate-300" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 mb-8">
+                            {cards.map((card) => (
+                                <div
+                                    key={card.id}
+                                    onClick={() => handleFlip(card.id)}
+                                    className={`relative h-32 cursor-pointer perspective-1000 transition-all duration-300 transform ${card.solved ? 'opacity-100' : 'hover:scale-105 active:scale-95'}`}
+                                >
+                                    <div className={`relative w-full h-full text-center transition-transform duration-500 preserve-3d ${card.flipped || card.solved ? 'rotate-y-180' : ''}`}>
+                                        {/* Card Front */}
+                                        <div className="absolute w-full h-full backface-hidden flex items-center justify-center bg-slate-800 border-2 border-slate-700 rounded-xl shadow-lg">
+                                            <div className="w-12 h-12 rounded-full bg-slate-900/50 flex items-center justify-center">
+                                                <span className="text-2xl font-black text-slate-600">?</span>
+                                            </div>
+                                        </div>
+                                        
+                                        {/* Card Back */}
+                                        <div className={`absolute w-full h-full backface-hidden rotate-y-180 flex flex-col items-center justify-center p-2 rounded-xl border-2 transition-colors ${card.solved ? 'bg-emerald-900/40 border-emerald-500/50' : 'bg-slate-700 border-amber-500/50 shadow-[0_0_15px_rgba(245,158,11,0.1)]'}`}>
+                                            {card.solved ? (
+                                                <div className="flex flex-col items-center gap-1 animate-in zoom-in duration-300">
+                                                    <Icon name="CheckCircle2" className="text-emerald-400" size={26} />
+                                                    <p className="text-[11px] font-black uppercase tracking-wider text-emerald-200 truncate w-full px-1">
+                                                        {card.word}
+                                                    </p>
+                                                </div>
+                                            ) : (
+                                                <div className="text-center px-1">
+                                                    <p className={`text-[9px] uppercase font-black tracking-widest mb-1.5 py-0.5 px-2 rounded-full inline-block ${card.clues[card.clueIndex].type === 'antonym' ? 'bg-rose-500/20 text-rose-400' : 'bg-cyan-500/20 text-cyan-400'}`}>
+                                                        {card.clues[card.clueIndex].type}
+                                                    </p>
+                                                    <p className="text-[13px] font-bold leading-tight text-slate-100">
+                                                        "{card.clues[card.clueIndex].text}"
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Prompt Modal */}
+                        {activeCardId !== null && !cards[activeCardId].solved && (
+                            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+                                <div className="bg-slate-800 w-full max-w-md p-8 rounded-[2rem] border border-slate-700 shadow-2xl animate-in fade-in zoom-in duration-200">
+                                    <div className="text-center mb-8">
+                                        <div className="inline-block p-4 bg-slate-900/50 rounded-2xl mb-4 border border-slate-700">
+                                            <div className={`text-[10px] uppercase font-black tracking-[0.3em] mb-2 ${cards[activeCardId].clues[cards[activeCardId].clueIndex].type === 'antonym' ? 'text-rose-400' : 'text-cyan-400'}`}>
+                                                {cards[activeCardId].clues[cards[activeCardId].clueIndex].type}
+                                            </div>
+                                            <h3 className="text-3xl font-black italic text-white tracking-tight">
+                                                "{cards[activeCardId].clues[cards[activeCardId].clueIndex].text}"
+                                            </h3>
+                                        </div>
+                                        <p className="text-slate-400 text-sm font-medium">Identify the hidden vocabulary word</p>
+                                    </div>
+
+                                    {feedback ? (
+                                        <div className={`p-6 rounded-2xl flex flex-col items-center gap-4 animate-in slide-in-from-bottom-2 duration-200 ${feedback.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'}`}>
+                                            <Icon name={feedback.type === 'success' ? 'Zap' : 'AlertCircle'} size={40} />
+                                            <p className="font-black text-center text-lg">{feedback.message}</p>
+                                        </div>
+                                    ) : (
+                                        <form onSubmit={handleSubmit} className="space-y-5">
+                                            <input
+                                                autoFocus
+                                                type="text"
+                                                value={userInput}
+                                                onChange={(e) => setUserInput(e.target.value)}
+                                                placeholder="Enter word here..."
+                                                className="w-full bg-slate-900/80 border-2 border-slate-700 rounded-2xl px-6 py-5 text-center text-2xl font-black focus:outline-none focus:border-amber-500 transition-all uppercase text-amber-400 placeholder:text-slate-700 placeholder:normal-case placeholder:font-bold"
+                                            />
+                                            <div className="flex gap-4">
+                                                <button 
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCards(prev => prev.map(c => c.id === activeCardId ? { ...c, flipped: false } : c));
+                                                        setActiveCardId(null);
+                                                    }}
+                                                    className="flex-1 px-4 py-4 bg-slate-700 hover:bg-slate-600 rounded-2xl font-black transition-all text-slate-300 uppercase tracking-widest text-xs"
+                                                >
+                                                    Back
+                                                </button>
+                                                <button 
+                                                    type="submit"
+                                                    disabled={!userInput.trim()}
+                                                    className="flex-[2] px-4 py-4 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 rounded-2xl font-black text-slate-900 transition-all active:scale-95 shadow-[0_6px_0_rgb(180,83,9)] active:shadow-none active:translate-y-1 uppercase tracking-widest text-sm"
+                                                >
+                                                    Submit
+                                                </button>
+                                            </div>
+                                        </form>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="mt-12 flex flex-wrap justify-center gap-8 text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">
+                            <div className="flex items-center gap-3 bg-slate-800/50 py-2 px-4 rounded-full border border-slate-700">
+                                <div className="w-2.5 h-2.5 bg-cyan-500 rounded-full shadow-[0_0_8px_rgba(6,182,212,0.5)]"></div>
+                                <span>Synonym</span>
+                            </div>
+                            <div className="flex items-center gap-3 bg-slate-800/50 py-2 px-4 rounded-full border border-slate-700">
+                                <div className="w-2.5 h-2.5 bg-rose-500 rounded-full shadow-[0_0_8px_rgba(244,63,94,0.5)]"></div>
+                                <span>Antonym</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
